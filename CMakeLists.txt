@@ -101,7 +101,20 @@ if(MSVC)
             COMPILE_OPTIONS "/arch:AVX512")
     endif()
 else()
-    check_cxx_compiler_flag("-mavx512f" DA_HAS_AVX512F)
+    # Gate on the HOST CPU actually supporting AVX-512, not merely the compiler
+    # accepting the flag: g++ accepts -mavx512f on any x86_64, but e.g. Zen 2 has
+    # AVX2 only — compiling the AVX-512 winograd GEMV path and running it raises
+    # SIGILL. Check /proc/cpuinfo on Linux; compiler check elsewhere.
+    set(DA_HAS_AVX512F FALSE)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND EXISTS "/proc/cpuinfo")
+        file(STRINGS "/proc/cpuinfo" _da_cpu_flags REGEX "^flags")
+        string(FIND "${_da_cpu_flags}" "avx512f" _da_avx512f_pos)
+        if(NOT _da_avx512f_pos EQUAL -1)
+            set(DA_HAS_AVX512F TRUE)
+        endif()
+    else()
+        check_cxx_compiler_flag("-mavx512f" DA_HAS_AVX512F)
+    endif()
     if(DA_HAS_AVX512F)
         set_source_files_properties(src/winograd.cpp PROPERTIES
             COMPILE_OPTIONS "-mavx512f;-mavx512bw;-mfma")
